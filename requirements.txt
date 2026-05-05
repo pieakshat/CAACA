@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+python-multipart
+anthropic
+pandas
+numpy
+matplotlib
+seaborn
+scikit-learn

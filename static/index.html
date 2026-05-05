@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AutoML Pipeline</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0d0d0d;
+      color: #d4d4d4;
+      min-height: 100vh;
+    }
+
+    header {
+      padding: 1.5rem 2rem;
+      border-bottom: 1px solid #1e1e1e;
+    }
+
+    header h1 { font-size: 1.25rem; font-weight: 600; color: #fff; }
+    header p { font-size: 0.8rem; color: #555; margin-top: 2px; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      height: calc(100vh - 65px);
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      padding: 1.5rem;
+      border-right: 1px solid #1e1e1e;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #666;
+      margin-bottom: 0.4rem;
+    }
+
+    .field input,
+    .field textarea {
+      width: 100%;
+      padding: 0.55rem 0.7rem;
+      background: #141414;
+      border: 1px solid #2a2a2a;
+      border-radius: 6px;
+      color: #d4d4d4;
+      font-size: 0.85rem;
+      font-family: inherit;
+      transition: border-color 0.15s;
+      resize: vertical;
+    }
+
+    .field input:focus,
+    .field textarea:focus {
+      outline: none;
+      border-color: #3b82f6;
+    }
+
+    .field input[type="file"] {
+      padding: 0.45rem 0.7rem;
+      cursor: pointer;
+    }
+
+    .field input[type="file"]::file-selector-button {
+      background: #1e1e1e;
+      border: 1px solid #333;
+      color: #aaa;
+      padding: 0.2rem 0.6rem;
+      border-radius: 4px;
+      cursor: pointer;
+      margin-right: 0.5rem;
+      font-size: 0.8rem;
+    }
+
+    #run-btn {
+      width: 100%;
+      padding: 0.65rem;
+      background: #3b82f6;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+      margin-top: 0.5rem;
+    }
+
+    #run-btn:hover:not(:disabled) { background: #2563eb; }
+    #run-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* ── Steps ── */
+    .steps {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      margin-top: 0.5rem;
+    }
+
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.8rem;
+      color: #444;
+      padding: 0.4rem 0.6rem;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .step .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #2a2a2a;
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+
+    .step.active { color: #93c5fd; border-color: #1d3557; background: #0c1a2e; }
+    .step.active .dot { background: #3b82f6; box-shadow: 0 0 6px #3b82f6; }
+    .step.done { color: #4ade80; }
+    .step.done .dot { background: #22c55e; }
+
+    /* ── Main output area ── */
+    .main {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .tab-bar {
+      display: flex;
+      gap: 0;
+      border-bottom: 1px solid #1e1e1e;
+      padding: 0 1rem;
+    }
+
+    .tab {
+      padding: 0.7rem 1rem;
+      font-size: 0.82rem;
+      color: #555;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s, border-color 0.15s;
+      user-select: none;
+    }
+
+    .tab.active { color: #d4d4d4; border-bottom-color: #3b82f6; }
+    .tab:hover:not(.active) { color: #888; }
+
+    .panel { display: none; flex: 1; overflow: hidden; }
+    .panel.active { display: flex; flex-direction: column; }
+
+    #log-panel {
+      padding: 1rem;
+      overflow-y: auto;
+      font-family: "Menlo", "Monaco", "Courier New", monospace;
+      font-size: 0.88rem;
+      line-height: 1.8;
+      white-space: pre-wrap;
+      word-break: break-all;
+      color: #a0a0a0;
+      flex: 1;
+    }
+
+    #log-panel .error-text { color: #f87171; }
+    #log-panel .step-text { color: #60a5fa; font-weight: 600; }
+
+    #charts-panel {
+      padding: 1rem;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      align-content: flex-start;
+    }
+
+    #charts-panel img {
+      max-width: 100%;
+      border-radius: 6px;
+      border: 1px solid #1e1e1e;
+      background: #fff;
+    }
+
+    .empty-state {
+      color: #333;
+      font-size: 0.85rem;
+      margin: auto;
+      text-align: center;
+      padding: 3rem;
+    }
+
+    .empty-state svg { margin-bottom: 0.75rem; opacity: 0.3; }
+
+    .badge {
+      display: inline-block;
+      font-size: 0.65rem;
+      padding: 0.1rem 0.4rem;
+      border-radius: 10px;
+      background: #1e1e1e;
+      color: #555;
+      margin-left: 0.3rem;
+      vertical-align: middle;
+    }
+
+    /* ── Predict panel ── */
+    #predict-panel {
+      padding: 1.5rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .predict-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .predict-grid .field label { color: #888; }
+
+    .predict-grid select {
+      width: 100%;
+      padding: 0.55rem 0.7rem;
+      background: #141414;
+      border: 1px solid #2a2a2a;
+      border-radius: 6px;
+      color: #d4d4d4;
+      font-size: 0.85rem;
+    }
+
+    #predict-btn {
+      padding: 0.65rem 2rem;
+      background: #7c3aed;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    #predict-btn:hover { background: #6d28d9; }
+
+    #predict-result {
+      margin-top: 1.5rem;
+      padding: 1.25rem 1.5rem;
+      background: #0f1f0f;
+      border: 1px solid #1a3a1a;
+      border-radius: 8px;
+      display: none;
+    }
+
+    #predict-result .label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #4ade80;
+      margin-bottom: 0.4rem;
+    }
+
+    #predict-result .value {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    #predict-result .error-text { color: #f87171; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>AutoML Pipeline</h1>
+  <p>Upload a CSV, describe your goal, let Claude do the ML.</p>
+</header>
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="field">
+      <label>Dataset (CSV)</label>
+      <input type="file" id="file" accept=".csv">
+    </div>
+
+    <div class="field">
+      <label>Intent</label>
+      <textarea id="intent" rows="3" placeholder="e.g. Predict flower species based on petal and sepal measurements"></textarea>
+    </div>
+
+    <div class="field">
+      <label>Anthropic API Key</label>
+      <input type="password" id="apikey" placeholder="sk-ant-...">
+    </div>
+
+    <button type="button" id="run-btn" onclick="runPipeline()">Run Pipeline</button>
+    <a id="download-btn" style="display:none; width:100%; padding:0.65rem; background:#16a34a; color:#fff; border:none; border-radius:6px; font-size:0.9rem; font-weight:500; cursor:pointer; text-align:center; text-decoration:none; box-sizing:border-box; margin-top:0.5rem;">
+      Download Best Model (.pkl)
+    </a>
+
+    <div class="steps" id="steps">
+      <div class="step" id="s-data-ingestion"><span class="dot"></span> Data Ingestion</div>
+      <div class="step" id="s-preprocessing"><span class="dot"></span> Preprocessing</div>
+      <div class="step" id="s-insight-generation"><span class="dot"></span> Insight Generation</div>
+      <div class="step" id="s-model-selection"><span class="dot"></span> Model Selection</div>
+      <div class="step" id="s-model-training"><span class="dot"></span> Model Training</div>
+      <div class="step" id="s-model-optimization"><span class="dot"></span> Model Optimization</div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+    <div class="tab-bar">
+      <div class="tab active" onclick="showTab('log')">Logs</div>
+      <div class="tab" onclick="showTab('charts')">Charts <span class="badge" id="chart-count">0</span></div>
+      <div class="tab" id="predict-tab" onclick="showTab('predict')" style="display:none">Predict</div>
+    </div>
+
+    <div class="panel active" id="log-panel">
+      <div class="empty-state">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>
+        </svg>
+        <div>Logs will appear here once the pipeline runs.</div>
+      </div>
+    </div>
+
+    <div class="panel" id="charts-panel">
+      <div class="empty-state">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>
+        </svg>
+        <div>Charts generated during training will appear here.</div>
+      </div>
+    </div>
+
+    <div class="panel" id="predict-panel">
+      <div class="empty-state" id="predict-empty">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/>
+        </svg>
+        <div>Run the pipeline first to enable predictions.</div>
+      </div>
+      <div id="predict-form" style="display:none">
+        <div class="predict-grid" id="predict-fields"></div>
+        <button type="button" id="predict-btn" onclick="runPredict()">Predict</button>
+        <div id="predict-result">
+          <div class="label">Prediction</div>
+          <div class="value" id="predict-value"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+  let chartCount = 0;
+  let currentStep = null;
+  let logEmpty = true;
+  let chartsEmpty = true;
+
+  const TABS = ['log', 'charts', 'predict'];
+
+  function showTab(name) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    TABS.forEach(t => {
+      const panel = document.getElementById(`${t}-panel`);
+      if (panel) panel.classList.remove('active');
+    });
+    const activeTab = document.querySelector(`.tab[onclick="showTab('${name}')"]`);
+    if (activeTab) activeTab.classList.add('active');
+    const activePanel = document.getElementById(`${name}-panel`);
+    if (activePanel) activePanel.classList.add('active');
+  }
+
+  function stepId(name) {
+    return 's-' + name.toLowerCase().replace(/\s+/g, '-');
+  }
+
+  function resetSteps() {
+    document.querySelectorAll('.step').forEach(el => {
+      el.className = 'step';
+    });
+    currentStep = null;
+  }
+
+  function setStepActive(name) {
+    if (currentStep) {
+      const prev = document.getElementById(stepId(currentStep));
+      if (prev) prev.className = 'step done';
+    }
+    currentStep = name;
+    const el = document.getElementById(stepId(name));
+    if (el) el.className = 'step active';
+  }
+
+  function finishSteps() {
+    if (currentStep) {
+      const el = document.getElementById(stepId(currentStep));
+      if (el) el.className = 'step done';
+    }
+  }
+
+  function appendLog(text, cls) {
+    const panel = document.getElementById('log-panel');
+
+    if (logEmpty) {
+      panel.innerHTML = '';
+      logEmpty = false;
+    }
+
+    const line = document.createElement('div');
+    if (cls) line.className = cls;
+    line.textContent = text;
+    panel.appendChild(line);
+    panel.scrollTop = panel.scrollHeight;
+  }
+
+  function appendChart(b64) {
+    const panel = document.getElementById('charts-panel');
+
+    if (chartsEmpty) {
+      panel.innerHTML = '';
+      chartsEmpty = false;
+    }
+
+    const img = document.createElement('img');
+    img.src = `data:image/png;base64,${b64}`;
+    panel.appendChild(img);
+
+    chartCount++;
+    document.getElementById('chart-count').textContent = chartCount;
+  }
+
+  let activeJobId = null;
+
+  async function loadPredictForm(job_id) {
+    const res = await fetch(`/meta/${job_id}`);
+    if (!res.ok) return;
+    const meta = await res.json();
+
+    const container = document.getElementById('predict-fields');
+    container.innerHTML = '';
+
+    meta.columns.forEach(col => {
+      const dtype = meta.dtypes[col] || '';
+      const isNumeric = dtype.includes('float') || dtype.includes('int');
+      const uniqueVals = meta.unique_values[col];
+
+      const div = document.createElement('div');
+      div.className = 'field';
+
+      let input;
+      if (uniqueVals && uniqueVals.length > 0) {
+        input = `<select id="pred-${col}">${uniqueVals.map(v => `<option value="${v}">${v}</option>`).join('')}</select>`;
+      } else if (isNumeric) {
+        input = `<input type="number" id="pred-${col}" step="any" placeholder="0">`;
+      } else {
+        input = `<input type="text" id="pred-${col}" placeholder="${col}">`;
+      }
+
+      div.innerHTML = `<label>${col}</label>${input}`;
+      container.appendChild(div);
+    });
+
+    document.getElementById('predict-empty').style.display = 'none';
+    document.getElementById('predict-form').style.display = 'block';
+    document.getElementById('predict-tab').style.display = 'block';
+  }
+
+  async function runPredict() {
+    const btn = document.getElementById('predict-btn');
+    const resultEl = document.getElementById('predict-result');
+    const valueEl = document.getElementById('predict-value');
+
+    btn.textContent = 'Predicting…';
+    btn.disabled = true;
+
+    const inputs = document.querySelectorAll('#predict-fields input, #predict-fields select');
+    const payload = {};
+    inputs.forEach(el => {
+      const col = el.id.replace('pred-', '');
+      payload[col] = el.value;
+    });
+
+    try {
+      const res = await fetch(`/predict/${activeJobId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+
+      resultEl.style.display = 'block';
+      if (data.error) {
+        valueEl.innerHTML = `<span class="error-text">${data.error}</span>`;
+      } else {
+        const val = typeof data.prediction === 'number'
+          ? data.prediction.toLocaleString(undefined, { maximumFractionDigits: 4 })
+          : data.prediction;
+        valueEl.textContent = val;
+      }
+    } catch (e) {
+      resultEl.style.display = 'block';
+      valueEl.innerHTML = `<span class="error-text">${e.message}</span>`;
+    }
+
+    btn.textContent = 'Predict';
+    btn.disabled = false;
+  }
+
+  async function runPipeline() {
+    const file = document.getElementById('file').files[0];
+    const intent = document.getElementById('intent').value.trim();
+    const apikey = document.getElementById('apikey').value.trim();
+
+    if (!file || !intent || !apikey) {
+      alert('Please fill in all fields.');
+      return;
+    }
+
+    // Reset UI
+    document.getElementById('download-btn').style.display = 'none';
+    const btn = document.getElementById('run-btn');
+    btn.disabled = true;
+    btn.textContent = 'Running…';
+    resetSteps();
+    chartCount = 0;
+    document.getElementById('chart-count').textContent = '0';
+    document.getElementById('log-panel').innerHTML = '<div class="empty-state">Starting pipeline…</div>';
+    document.getElementById('charts-panel').innerHTML = '<div class="empty-state"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg><div>Charts generated during training will appear here.</div></div>';
+    logEmpty = true;
+    chartsEmpty = true;
+    showTab('log');
+
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('intent', intent);
+    formData.append('api_key', apikey);
+
+    let job_id;
+    try {
+      const res = await fetch('/run', { method: 'POST', body: formData });
+      ({ job_id } = await res.json());
+      activeJobId = job_id;
+    } catch (e) {
+      appendLog('Failed to start pipeline: ' + e.message, 'error-text');
+      btn.disabled = false;
+      btn.textContent = 'Run Pipeline';
+      return;
+    }
+
+    const es = new EventSource(`/stream/${job_id}`);
+
+    es.onmessage = async (e) => {
+      const event = JSON.parse(e.data);
+
+      if (event.type === 'log') {
+        appendLog(event.data);
+      } else if (event.type === 'step') {
+        setStepActive(event.data);
+        appendLog(`\n▶ ${event.data}`, 'step-text');
+      } else if (event.type === 'model_ready') {
+        const dlBtn = document.getElementById('download-btn');
+        dlBtn.href = `/download/${job_id}`;
+        dlBtn.style.display = 'block';
+      } else if (event.type === 'figure') {
+        appendChart(event.data);
+      } else if (event.type === 'error') {
+        appendLog('\n--- ERROR ---\n' + event.data, 'error-text');
+        es.close();
+        btn.disabled = false;
+        btn.textContent = 'Run Pipeline';
+      } else if (event.type === 'done') {
+        finishSteps();
+        appendLog('\n✓ Pipeline complete.');
+        es.close();
+        btn.disabled = false;
+        btn.textContent = 'Run Pipeline';
+        const dlBtn = document.getElementById('download-btn');
+        dlBtn.href = `/download/${job_id}`;
+        dlBtn.style.display = 'block';
+        await loadPredictForm(job_id);
+        if (chartCount > 0) showTab('charts');
+      }
+    };
+
+    es.onerror = () => {
+      appendLog('Connection lost.', 'error-text');
+      es.close();
+      btn.disabled = false;
+      btn.textContent = 'Run Pipeline';
+    };
+  }
+</script>
+</body>
+</html>
